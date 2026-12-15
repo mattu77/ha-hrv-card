@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "HRV Card",
+        "description": "Adds the heat recovery ventilation card to your dashboards. The entities are chosen in the card's own configuration; there is nothing to configure here."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Already set up."
+    }
+  }
+}

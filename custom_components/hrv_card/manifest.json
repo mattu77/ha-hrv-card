@@ -1,0 +1,21 @@
+{
+  "domain": "hrv_card",
+  "name": "HRV Card",
+  "codeowners": [
+    "@mattu77"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http"
+  ],
+  "after_dependencies": [
+    "lovelace"
+  ],
+  "documentation": "https://github.com/mattu77/ha-hrv-card",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}
