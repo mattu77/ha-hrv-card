@@ -59,7 +59,7 @@ const I18N = {
     speed: "Fan speed", airflow: "Air flow", bypass: "Bypass", efficiency: "Heat recovery", recovered: "Recovered heat",
     power: "Power", filter: "Filter", wifi: "Wi-Fi signal", temp: "Temperature", humidity: "Humidity",
     dew: "Dew point", abs: "Absolute humidity", warmed: "Temperature rise", cooled: "Temperature drop",
-    moisture: "Moisture removed",
+    moisture: "Moisture removed", estimated: "Estimated from the exchanger efficiency (no exhaust sensor)",
     open: "open", closed: "closed", on: "on", is_off: "off", due: "replace", fine: "OK", days: "days",
     controls_speed: "Speed", controls_bypass: "Bypass",
     missing: "No entities configured. Add an <code>entities:</code> section to the card.",
@@ -72,7 +72,7 @@ const I18N = {
     speed: "Bieg wentylatora", airflow: "Przepływ powietrza", bypass: "Bypass", efficiency: "Odzysk ciepła", recovered: "Odzyskana moc",
     power: "Pobór mocy", filter: "Filtr", wifi: "Sygnał Wi-Fi", temp: "Temperatura", humidity: "Wilgotność",
     dew: "Punkt rosy", abs: "Wilg. bezwzględna", warmed: "Przyrost temp.", cooled: "Spadek temp.",
-    moisture: "Usuwana wilgoć",
+    moisture: "Usuwana wilgoć", estimated: "Wyliczona ze sprawności wymiennika (brak czujnika wyrzutni)",
     open: "otwarty", closed: "zamknięty", on: "włączone", is_off: "wyłączone", due: "do wymiany", fine: "OK", days: "dni",
     controls_speed: "Bieg", controls_bypass: "Bypass",
     missing: "Nie skonfigurowano encji. Dodaj sekcję <code>entities:</code> w karcie.",
@@ -247,7 +247,7 @@ const TILES = [
       ["dew", (c) => c.dewRow("extract"), ["extract_humidity"]],
       ["abs", (c) => c.absRow("extract"), ["extract_humidity"]],
       ["moisture", (c) => c.moistureRow()],
-      ["cooled", (c) => c.diffRow("extract_temp", "exhaust_temp")],
+      ["cooled", (c) => c.cooledRow()],
     ],
   },
   {
@@ -434,6 +434,26 @@ class HrvCard extends HTMLElement {
     return Math.max(0, 0.335 * q * (sup - out));
   }
 
+  // exhaust air temperature: the sensor if there is one, else estimated while the fan runs. With
+  // balanced flows the extract air loses what the supply air gains (the exchanger efficiency):
+  // exhaust = extract − (supply − outdoor). With the bypass open nothing is exchanged.
+  exhaust() {
+    const real = this.num("exhaust_temp");
+    if (real !== null || this._ids.exhaust_temp && this.text("exhaust_temp") !== null) return { v: real, est: false };
+    const out = this.num("outdoor_temp");
+    const sup = this.num("supply_temp");
+    const ext = this.num("extract_temp");
+    if (!this.running() || ext === null) return { v: null, est: false };
+    if (this.bool("bypass")) return { v: ext, est: true };
+    if (out === null || sup === null) return { v: null, est: false };
+    return { v: clamp(ext - (sup - out), Math.min(out, ext), Math.max(out, ext)), est: true };
+  }
+
+  // a temperature for the diagram and tiles; only the exhaust can be estimated
+  temp(name) {
+    return name === "exhaust" ? this.exhaust() : { v: this.num(`${name}_temp`), est: false };
+  }
+
   speedRow() {
     const s = this.speed();
     if (s === null) return null;
@@ -460,7 +480,8 @@ class HrvCard extends HTMLElement {
   }
 
   airRow(side) {
-    const t = this.fmt(`${side}_temp`, 1, " °C");
+    const tv = this.temp(side);
+    const t = tv.v === null ? null : `${tv.est ? "≈ " : ""}${fix(tv.v, 1)} °C`;
     const h = this.fmt(`${side}_humidity`, 0, " %");
     return t === null && h === null ? null : [t, h].filter((x) => x !== null).join(" · ");
   }
@@ -491,6 +512,14 @@ class HrvCard extends HTMLElement {
     const y = this.num(b);
     if (x === null || y === null || !this.running() || this.bool("bypass")) return null;
     return `${x - y >= 0 ? "+" : ""}${fix(x - y, 1)} K`;
+  }
+
+  // extract minus exhaust: how much the exchanger cools the air thrown out
+  cooledRow() {
+    const x = this.num("extract_temp");
+    const e = this.exhaust();
+    if (x === null || e.v === null || !this.running() || this.bool("bypass")) return null;
+    return `${e.est ? "≈ " : ""}${x - e.v >= 0 ? "+" : ""}${fix(x - e.v, 1)} K`;
   }
 
   // ---- rendering --------------------------------------------------------
@@ -578,9 +607,11 @@ class HrvCard extends HTMLElement {
   // an air node: temperature, humidity, border coloured by the temperature
   _air(name, fallback) {
     const el = this._el;
-    const temp = this.num(`${name}_temp`);
+    const tv = this.temp(name);
+    const temp = tv.v;
     const hum = this.num(`${name}_humidity`);
-    this._set(el.f[`${name}.v`], temp === null ? "–" : `${fix(temp, 1)} °C`);
+    this._set(el.f[`${name}.v`], temp === null ? "–" : `${tv.est ? "≈ " : ""}${fix(temp, 1)} °C`);
+    el.node[name].title = tv.est ? this.t("estimated") : "";
     this._set(el.f[`${name}.s`], hum === null ? "" : `${fix(hum, 0)} %`);
     this._set(el.f[`${name}.cap`], this.t(name));
     const color = temp === null ? fallback : tempColor(temp);
@@ -673,7 +704,6 @@ class HrvCard extends HTMLElement {
     const cExt = this._air("extract", COLORS.extract);
     const cExh = this._air("exhaust", COLORS.exhaust);
     if (this.num("outdoor_temp") === null && !this._ids.outdoor_temp) el.node.outdoor.classList.remove("off");
-    if (this.num("exhaust_temp") === null && !this._ids.exhaust_temp) el.node.exhaust.classList.remove("off");
 
     // exchanger: recovery efficiency (or the speed) and recovered heat
     const eff = this.efficiency();
@@ -716,7 +746,7 @@ class HrvCard extends HTMLElement {
     el.chip.bypass.hidden = !bypass;
     const problems = [];
     if (offline) problems.push(this.t("offline"));
-    const exh = this.num("exhaust_temp");
+    const exh = this.exhaust().v;
     if (running && !bypass && exh !== null && exh < 1) problems.push(this.t("frost"));
     if (this.filterDue()) problems.push(this.t("filter_due"));
     el.chip.alarm.classList.toggle("alarm", problems.length > 0);

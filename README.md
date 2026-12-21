@@ -70,6 +70,10 @@ entities:                   # every key is optional
 - **Heat recovery:** shown as `(supply − outdoor) / (extract − outdoor)`.
   It needs the fan running, the bypass closed and at least 4 K between indoor
   and outdoor air.
+- **Exhaust without a sensor:** while the fan runs, the card estimates the
+  exhaust temperature from the exchanger: `extract − (supply − outdoor)`
+  (balanced flows; with the bypass open it equals the extract air). Estimated
+  values are marked with `≈`; when the fan is off nothing is shown.
 - **With `airflow`:** the card also shows the air flow, the recovered heat
   (0.335 W per m³/h and kelvin of warming) and the water removed from the
   house.
