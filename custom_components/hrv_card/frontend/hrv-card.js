@@ -559,7 +559,10 @@ class HrvCard extends HTMLElement {
     const coolTxt = this.t("st_cooling").replace("{tin}", deg(this.attr("indoor_temperature"))).replace("{tout}", deg(this.attr("outdoor_temperature")));
     if (s === "manual" || s === "cooling") return cooling ? coolTxt : "";
     if (s === "drying") {
-      const rise = this.attr("humidity_rise");
+      // live: the extract humidity now against the usual level (the sensor's
+      // own humidity_rise attribute is only refreshed every few minutes)
+      const rh = this.num("extract_humidity");
+      const rise = rh !== null && base !== null ? rh - base : this.attr("humidity_rise");
       return this.t("st_drying").replace("{n}", this.attr("drying_speed") || "–")
         .replace("{rise}", rise === null ? "–" : `${fix(rise, 0)} %`).replace("{base}", base === null ? "–" : pct(base));
     }
@@ -746,7 +749,7 @@ class HrvCard extends HTMLElement {
     const withSets = cfg.controls !== false && cfg.details !== false;
     const autoRow = `<div class="auto" data-auto hidden>
           <div class="seg" role="radiogroup" aria-label="${esc(this.t("mode"))}">
-            <button type="button" role="radio" data-mode="manual"><ha-icon icon="mdi:hand-back-right-outline"></ha-icon>${esc(this.t("manual"))}</button><button type="button" role="radio" data-mode="auto"><ha-icon icon="mdi:fan-auto"></ha-icon>${esc(this.t("auto"))}</button>
+            <button type="button" role="radio" data-mode="auto"><ha-icon icon="mdi:fan-auto"></ha-icon>${esc(this.t("auto"))}</button><button type="button" role="radio" data-mode="manual"><ha-icon icon="mdi:hand-back-right-outline"></ha-icon>${esc(this.t("manual"))}</button>
           </div>
           <button type="button" class="tgl" data-abp aria-pressed="false"><ha-icon icon="mdi:snowflake-thermometer"></ha-icon>${esc(this.t("auto_bypass"))}</button>
           ${withSets ? `<button type="button" class="gear" data-gear aria-expanded="false" title="${esc(this.t("settings"))}" aria-label="${esc(this.t("settings"))}"><ha-icon icon="mdi:cog-outline"></ha-icon></button>` : ""}
