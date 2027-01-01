@@ -16,6 +16,9 @@
  *     supply_temp: sensor.hrv_supply_air_temperature
  *     ...                     # full list: see ENTITY_KEYS below or the README
  *
+ * With the integration added from the UI, the auto mode entities (mode, auto bypass, settings,
+ * status) are found by themselves, and so are the unit entities the auto mode uses.
+ *
  * Part of ha-hrv-card, GPL-3.0.
  */
 const COLORS = {
@@ -50,6 +53,17 @@ const ENTITY_KEYS = [
   "outdoor_temp", "outdoor_humidity", "exhaust_temp", "exhaust_humidity",
 ];
 
+// Entities of this integration's auto mode, found by platform and translation key.
+const OWN = {
+  mode: ["select", "mode"], auto_bypass: ["switch", "auto_bypass"], status: ["sensor", "status"],
+  vent_interval: ["number", "vent_interval"], vent_duration: ["number", "vent_duration"],
+  humidity_rise: ["number", "humidity_rise"], bypass_indoor: ["number", "bypass_indoor"],
+  bypass_outdoor: ["number", "bypass_outdoor"],
+};
+// unit entities the auto mode reports in its status attributes, used when the card does not name them
+const FROM_AUTO = ["fan_speed", "bypass", "extract_humidity", "extract_temp", "outdoor_temp"];
+const SETTING_KEYS = ["vent_interval", "vent_duration", "humidity_rise", "bypass_indoor", "bypass_outdoor"];
+
 const I18N = {
   en: {
     title: "Ventilation", outdoor: "Outdoor air", supply: "Supply", extract: "Extract", exhaust: "Exhaust",
@@ -63,6 +77,20 @@ const I18N = {
     open: "open", closed: "closed", on: "on", is_off: "off", due: "replace", fine: "OK", days: "days",
     controls_speed: "Speed", controls_bypass: "Bypass",
     missing: "No entities configured. Add an <code>entities:</code> section to the card.",
+    manual: "Manual", auto: "Auto", auto_bypass: "Auto bypass", settings: "Auto mode settings",
+    t_auto: "Automation", mode: "Mode", a_status: "Doing", baseline: "Usual humidity", last_sample: "Last sample",
+    next_vent: "Next ventilation", indoor: "Indoor (extract)", cooling: "cooling",
+    s_vent_interval: "Ventilation every", s_vent_duration: "for", s_humidity_rise: "Dry when humidity rises by",
+    s_bypass_indoor: "Bypass when indoors above", s_bypass_outdoor: "and outdoors at least",
+    st_idle: "Auto: waiting{next}.", st_ventilating: "Auto: ventilating{until}.", st_sampling: "Auto: humidity sample{why}.",
+    st_drying: "Auto: drying at speed {n} – humidity {rise} above the usual {base}.",
+    st_cooling: "Auto bypass: cooling – indoors {tin}, outdoors {tout}.", st_offline: "Auto: the unit is offline.",
+    st_no_unit: "Auto: no unit entities found (integration options).",
+    next_at: " – next ventilation at {t}", until_t: " until {t}", jump: " – humidity jumped",
+    hum_note: " Humidity {rh} (usual {base}).", locked_auto: "Auto mode sets the speed – choose Manual first",
+    locked_bypass: "The auto bypass controls the bypass – turn it off first",
+    w: { idle: "waiting", ventilating: "ventilating", sampling: "humidity sample", drying: "drying", cooling: "cooling",
+         manual: "manual", offline: "unit offline", no_unit: "no unit" },
   },
   pl: {
     title: "Rekuperacja", outdoor: "Czerpnia", supply: "Nawiew", extract: "Wywiew", exhaust: "Wyrzutnia",
@@ -76,6 +104,20 @@ const I18N = {
     open: "otwarty", closed: "zamknięty", on: "włączone", is_off: "wyłączone", due: "do wymiany", fine: "OK", days: "dni",
     controls_speed: "Bieg", controls_bypass: "Bypass",
     missing: "Nie skonfigurowano encji. Dodaj sekcję <code>entities:</code> w karcie.",
+    manual: "Ręczny", auto: "Auto", auto_bypass: "Auto bypass", settings: "Ustawienia trybu auto",
+    t_auto: "Automatyka", mode: "Tryb", a_status: "Teraz", baseline: "Zwykła wilgotność", last_sample: "Ostatnia próbka",
+    next_vent: "Następne wietrzenie", indoor: "Wewnątrz (wywiew)", cooling: "chłodzi",
+    s_vent_interval: "Wietrzenie co", s_vent_duration: "przez", s_humidity_rise: "Osuszanie przy wzroście wilgotności o",
+    s_bypass_indoor: "Bypass, gdy wewnątrz powyżej", s_bypass_outdoor: "a na zewnątrz co najmniej",
+    st_idle: "Auto: postój{next}.", st_ventilating: "Auto: wietrzenie{until}.", st_sampling: "Auto: próbka wilgotności{why}.",
+    st_drying: "Auto: osuszanie na biegu {n} – wilgotność o {rise} powyżej zwykłej {base}.",
+    st_cooling: "Auto bypass: chłodzenie – wewnątrz {tin}, na zewnątrz {tout}.", st_offline: "Auto: centrala niedostępna.",
+    st_no_unit: "Auto: nie znaleziono encji centrali (opcje integracji).",
+    next_at: " – wietrzenie o {t}", until_t: " do {t}", jump: " – skok wilgotności",
+    hum_note: " Wilgotność {rh} (zwykle {base}).", locked_auto: "Bieg ustawia tryb auto – najpierw wybierz Ręczny",
+    locked_bypass: "Bypassem steruje auto bypass – najpierw go wyłącz",
+    w: { idle: "postój", ventilating: "wietrzenie", sampling: "próbka wilgotności", drying: "osuszanie", cooling: "chłodzenie",
+         manual: "ręczny", offline: "centrala niedostępna", no_unit: "brak centrali" },
   },
 };
 
@@ -188,6 +230,37 @@ const STYLE = `
   .ctl button.on { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
   .ctl button[hidden] { display: none; }
 
+  .auto { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: calc(8px * var(--k));
+          margin: calc(-10px * var(--k)) 0 calc(8px * var(--k)); font-size: 0.92em; }
+  .auto:not([hidden]) + .ctl { margin-top: 0; }
+  .auto[hidden], .auto [hidden] { display: none !important; }
+  .seg { display: inline-flex; border: 1px solid var(--divider-color); border-radius: 999px; overflow: hidden; }
+  .seg button, .tgl, .gear { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: calc(4px * var(--k));
+                padding: calc(5px * var(--k)) calc(12px * var(--k)); white-space: nowrap; }
+  .seg button + button { border-left: 1px solid var(--divider-color); }
+  .seg button ha-icon, .tgl ha-icon, .gear ha-icon { --mdc-icon-size: calc(16px * var(--k)); }
+  .seg button[aria-checked="true"] { background: var(--primary-color); color: var(--text-primary-color, #fff); font-weight: 500; }
+  .tgl { border: 1px solid var(--divider-color); border-radius: 999px; }
+  .tgl[aria-pressed="true"] { background: var(--cyan-color, #00bcd4); border-color: var(--cyan-color, #00bcd4); color: #fff; font-weight: 500; }
+  .gear { padding: calc(5px * var(--k)); border-radius: 50%; color: var(--secondary-text-color); }
+  .gear[aria-expanded="true"] { color: var(--primary-color); }
+  .auto button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 1px; }
+  .seg button:disabled, .tgl:disabled { cursor: default; opacity: 0.45; }
+  .sets { display: flex; flex-direction: column; align-items: center; gap: calc(6px * var(--k));
+          margin: calc(4px * var(--k)) auto calc(10px * var(--k)); font-size: 0.88em; padding: calc(8px * var(--k)) calc(12px * var(--k));
+          border: 1px solid var(--divider-color); border-radius: calc(10px * var(--k)); width: fit-content; max-width: 100%; box-sizing: border-box; }
+  .sets .grp { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(6px * var(--k)) calc(12px * var(--k)); }
+  .sets[hidden], .sets [hidden] { display: none !important; }
+  .step { display: inline-flex; align-items: center; gap: calc(4px * var(--k)); white-space: nowrap; }
+  .step .k { color: var(--secondary-text-color); margin-right: calc(2px * var(--k)); }
+  .step button { all: unset; cursor: pointer; width: calc(22px * var(--k)); height: calc(22px * var(--k)); text-align: center;
+                 line-height: calc(22px * var(--k)); border-radius: 50%; background: var(--secondary-background-color); }
+  .step button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 1px; }
+  .step .n { min-width: 3.4em; text-align: center; font-weight: 600; }
+  .note { text-align: center; font-size: 0.88em; color: var(--secondary-text-color); margin: 0 0 calc(4px * var(--k)); }
+  .note[hidden] { display: none; }
+  .ctl button:disabled { cursor: default; opacity: 0.45; }
+
   .tiles { margin-top: calc(14px * var(--k)); display: grid; gap: calc(8px * var(--k));
            grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
   .tile { border: 1px solid var(--divider-color); border-left: calc(4px * var(--k)) solid var(--c); border-radius: calc(8px * var(--k));
@@ -259,6 +332,18 @@ const TILES = [
       ["exhaust", (c) => c.airRow("exhaust"), ["exhaust_temp", "exhaust_humidity"]],
     ],
   },
+  {
+    title: "t_auto", icon: "mdi:fan-auto", color: "var(--primary-color)",
+    rows: [
+      ["mode", (c) => c.modeRow(), ["mode"]],
+      ["a_status", (c) => c.autoStatusRow(), ["status"]],
+      ["baseline", (c) => c.attrFmt("baseline_humidity", 0, " %"), ["status"]],
+      ["last_sample", (c) => c.sampleRow(), ["extract_humidity"]],
+      ["next_vent", (c) => c.timeRow("next_ventilation"), ["status"]],
+      ["auto_bypass", (c) => c.autoBypassRow(), ["auto_bypass"]],
+      ["indoor", (c) => (c._ids.indoor_temp ? null : c.attrFmt("indoor_temperature", 1, " °C")), ["extract_temp"]],
+    ],
+  },
 ];
 
 // Diagram items that open the history of an entity when clicked: [element, history keys].
@@ -306,16 +391,45 @@ class HrvCard extends HTMLElement {
 
   setConfig(config) {
     this._config = config || {};
-    this._ids = this._config.entities || {};
-    this._used = new Set(Object.values(this._ids).filter((v) => typeof v === "string"));
-    this._seen = new Map();
+    this._regCount = -1;
     this._built = false;
+    this._resolve();
     if (this._hass) this._update();
+  }
+
+  // the card's own entity list, then the auto mode entities and the unit entities the auto mode uses
+  _resolve() {
+    const cfgIds = this._config.entities || {};
+    const ids = {};
+    const hass = this._hass;
+    const reg = (hass && hass.entities) || {};
+    this._regCount = Object.keys(reg).length;
+    for (const [key, [domain, tk]] of Object.entries(OWN)) {
+      const hit = Object.keys(reg).sort().find((e) => e.startsWith(domain + ".") && reg[e].platform === "hrv_card" && reg[e].translation_key === tk);
+      if (hit) ids[key] = hit;
+    }
+    const st = ids.status && hass ? hass.states[ids.status] : undefined;
+    const fromAuto = (st && st.attributes && st.attributes.entities) || {};
+    this._autoEnts = JSON.stringify(fromAuto);
+    for (const key of FROM_AUTO) if (typeof fromAuto[key] === "string") ids[key] = fromAuto[key];
+    Object.assign(ids, cfgIds);
+    this._ids = ids;
+    this._unitKeys = Object.keys(ids).filter((k) => !(k in OWN));
+    this._used = new Set(Object.values(ids).filter((v) => typeof v === "string"));
+    this._seen = new Map();
   }
 
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
+    if (!this._config) return;
+    const status = this._ids.status && hass.states[this._ids.status];
+    const autoEnts = JSON.stringify((status && status.attributes && status.attributes.entities) || {});
+    if (first || this._regCount !== Object.keys(hass.entities || {}).length || (this._ids.status && autoEnts !== this._autoEnts)) {
+      const had = !!this._ids.mode;
+      this._resolve();
+      if (had !== !!this._ids.mode) this._built = false;
+    }
     let changed = first || !this._built;
     for (const id of this._used) {
       if (this._seen.get(id) !== hass.states[id]) {
@@ -327,7 +441,7 @@ class HrvCard extends HTMLElement {
   }
 
   getCardSize() {
-    return this._config && this._config.details === false ? 6 : 11;
+    return this._config && this._config.details === false ? 7 : 13;
   }
 
   // ---- values -----------------------------------------------------------
@@ -378,6 +492,89 @@ class HrvCard extends HTMLElement {
   onoff(key, onKey, offKey) {
     const b = this.bool(key);
     return b === null ? null : this.t(b ? onKey : offKey);
+  }
+
+  // ---- auto mode ----------------------------------------------------------
+  attr(name) {
+    const st = this._state("status");
+    const v = st && st.attributes ? st.attributes[name] : undefined;
+    return v === undefined ? null : v;
+  }
+
+  attrFmt(name, digits, unit = "") {
+    const v = this.attr(name);
+    return v === null || !Number.isFinite(Number(v)) ? null : `${fix(v, digits)}${unit}`;
+  }
+
+  hhmm(iso) {
+    if (!iso) return null;
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return null;
+    return d.toLocaleTimeString(this._lang === "pl" ? "pl-PL" : "en-GB", { hour: "2-digit", minute: "2-digit" });
+  }
+
+  timeRow(name) {
+    return this.mode() === "auto" ? this.hhmm(this.attr(name)) : null;
+  }
+
+  mode() {
+    return this.text("mode");
+  }
+
+  modeRow() {
+    const m = this.mode();
+    return m === null ? null : this.t(m);
+  }
+
+  autoStatusRow() {
+    const s = this.text("status");
+    if (s === null || !this._ids.mode) return null;
+    const w = (I18N[this._lang] || I18N.en).w || I18N.en.w;
+    const txt = w[s] || s;
+    const dry = this.attr("drying_speed");
+    return s === "drying" && dry ? `${txt} · ${this.t("speed_n", dry)}` : txt;
+  }
+
+  sampleRow() {
+    const v = this.attr("last_sample");
+    if (v === null) return null;
+    const t = this.hhmm(this.attr("last_sample_at"));
+    return `${fix(v, 0)} %${t ? ` · ${t}` : ""}`;
+  }
+
+  autoBypassRow() {
+    const b = this.bool("auto_bypass");
+    if (b === null) return null;
+    return b ? (this.attr("cooling") ? `${this.t("on")} · ${this.t("cooling")}` : this.t("on")) : this.t("is_off");
+  }
+
+  // the line under the controls: what the auto mode / auto bypass is doing
+  autoNote() {
+    const s = this.text("status");
+    if (s === null) return "";
+    const pct = (v) => `${fix(v, 0)} %`;
+    const deg = (v) => (v === null || v === undefined ? "–" : `${fix(v, 1)} °C`);
+    const base = this.attr("baseline_humidity");
+    const cooling = !!this.attr("cooling") && !!this.bool("auto_bypass");
+    const coolTxt = this.t("st_cooling").replace("{tin}", deg(this.attr("indoor_temperature"))).replace("{tout}", deg(this.attr("outdoor_temperature")));
+    if (s === "manual" || s === "cooling") return cooling ? coolTxt : "";
+    if (s === "drying") {
+      const rise = this.attr("humidity_rise");
+      return this.t("st_drying").replace("{n}", this.attr("drying_speed") || "–")
+        .replace("{rise}", rise === null ? "–" : `${fix(rise, 0)} %`).replace("{base}", base === null ? "–" : pct(base));
+    }
+    let txt = this.t(`st_${s}`);
+    if (txt === `st_${s}`) return "";
+    const next = this.hhmm(this.attr("next_ventilation"));
+    const until = this.hhmm(this.attr("phase_ends"));
+    txt = txt.replace("{next}", next ? this.t("next_at").replace("{t}", next) : "")
+      .replace("{until}", until ? this.t("until_t").replace("{t}", until) : "")
+      .replace("{why}", this.attr("sample_reason") === "humidity_jump" ? this.t("jump") : "");
+    const last = this.attr("last_sample");
+    if ((s === "idle" || s === "ventilating") && last !== null && base !== null) {
+      txt += this.t("hum_note").replace("{rh}", pct(last)).replace("{base}", pct(base));
+    }
+    return cooling ? `${txt} ${coolTxt}` : txt;
   }
 
   // fan speed 0..maxSpeed; a select's option is read as a number
@@ -542,6 +739,21 @@ class HrvCard extends HTMLElement {
     const speeds = Array.from({ length: max + 1 }, (_, n) =>
       `<button type="button" data-speed="${n}">${n === 0 ? '<ha-icon icon="mdi:power"></ha-icon>' : n}</button>`).join("");
     this._builtMax = max;
+    const step = (k) => `<span class="step" data-set="${k}"><span class="k">${esc(this.t(`s_${k}`))}</span>`
+      + `<button type="button" data-step="${k}:-1" aria-label="−">−</button><span class="n"></span>`
+      + `<button type="button" data-step="${k}:1" aria-label="+">+</button></span>`;
+    // The light card has no settings panel (and no gear to open it).
+    const withSets = cfg.controls !== false && cfg.details !== false;
+    const autoRow = `<div class="auto" data-auto hidden>
+          <div class="seg" role="radiogroup" aria-label="${esc(this.t("mode"))}">
+            <button type="button" role="radio" data-mode="manual"><ha-icon icon="mdi:hand-back-right-outline"></ha-icon>${esc(this.t("manual"))}</button><button type="button" role="radio" data-mode="auto"><ha-icon icon="mdi:fan-auto"></ha-icon>${esc(this.t("auto"))}</button>
+          </div>
+          <button type="button" class="tgl" data-abp aria-pressed="false"><ha-icon icon="mdi:snowflake-thermometer"></ha-icon>${esc(this.t("auto_bypass"))}</button>
+          ${withSets ? `<button type="button" class="gear" data-gear aria-expanded="false" title="${esc(this.t("settings"))}" aria-label="${esc(this.t("settings"))}"><ha-icon icon="mdi:cog-outline"></ha-icon></button>` : ""}
+        </div>
+`;
+    const sets = `<div class="sets" data-sets hidden>${[["vent_interval", "vent_duration"], ["humidity_rise"], ["bypass_indoor", "bypass_outdoor"]]
+      .map((g) => `<div class="grp">${g.map(step).join("")}</div>`).join("")}</div>`;
     this.shadowRoot.innerHTML = `<style>${STYLE}</style>
       <ha-card><div class="inner">
         <div class="head">
@@ -565,11 +777,14 @@ class HrvCard extends HTMLElement {
           <div class="cap" data-f="extract.cap" style="left:87%;top:82%"></div>
           <div class="cap" data-f="exhaust.cap" style="left:13%;top:82%"></div>
         </div>
+        ${cfg.controls === false ? "" : autoRow}
         <div class="ctl" data-ctl${cfg.controls === false ? " hidden" : ""}>
           <span class="lbl">${esc(this.t("controls_speed"))}</span>${speeds}
           <span class="sep"></span>
           <button type="button" data-bypass><ha-icon icon="mdi:debug-step-over"></ha-icon>${esc(this.t("controls_bypass"))}</button>
         </div>
+        <div class="note" data-note hidden></div>
+        ${withSets ? sets : ""}
         ${tiles}
         <div class="missing" data-missing hidden></div>
       </div></ha-card>`;
@@ -581,6 +796,9 @@ class HrvCard extends HTMLElement {
       speed: map("[data-speed]", "speed"), bypassBtn: root.querySelector("[data-bypass]"), ctl: root.querySelector("[data-ctl]"),
       missing: root.querySelector("[data-missing]"), valve: root.querySelector("[data-valve]"),
       fan: root.querySelector('[data-node="hx"] ha-icon'),
+      auto: root.querySelector("[data-auto]"), sets: root.querySelector("[data-sets]"), note: root.querySelector("[data-note]"),
+      modes: [...root.querySelectorAll("[data-mode]")], abp: root.querySelector("[data-abp]"), gear: root.querySelector("[data-gear]"),
+      set: map("[data-set]", "set"),
     };
     const ring = document.createElement("div");
     ring.className = "fanring";
@@ -650,6 +868,37 @@ class HrvCard extends HTMLElement {
     }
     if (btn.dataset.speed !== undefined) this._setSpeed(Number(btn.dataset.speed));
     else if (btn.hasAttribute("data-bypass")) this._toggleBypass();
+    else if (btn.dataset.mode) this._call("select", "select_option", { entity_id: this._ids.mode, option: btn.dataset.mode });
+    else if (btn.hasAttribute("data-abp")) this._call("switch", "toggle", { entity_id: this._ids.auto_bypass });
+    else if (btn.hasAttribute("data-gear")) {
+      this._showSets = !this._showSets;
+      this._update();
+    } else if (btn.dataset.step) this._stepSetting(...btn.dataset.step.split(":"));
+  }
+
+  _call(domain, service, data) {
+    if (!this._hass || !data.entity_id) return;
+    this._hass.callService(domain, service, data);
+  }
+
+  _stepSetting(key, dir) {
+    const st = this._state(key);
+    const v = this.num(key);
+    if (!st || v === null) return;
+    const a = st.attributes || {};
+    const stepv = Number(a.step) || 1;
+    const next = clamp(Math.round((v + Number(dir) * stepv) / stepv) * stepv, Number(a.min ?? -1e9), Number(a.max ?? 1e9));
+    if (next !== v) this._call("number", "set_value", { entity_id: this._ids[key], value: next });
+  }
+
+  _settingText(key) {
+    const st = this._state(key);
+    const v = this.num(key);
+    if (v === null) return "–";
+    const a = (st && st.attributes) || {};
+    const digits = Number(a.step) && Number(a.step) < 1 ? 1 : 0;
+    const unit = a.unit_of_measurement ? (a.unit_of_measurement === "%" ? " %" : ` ${a.unit_of_measurement}`) : "";
+    return `${fix(v, digits)}${unit}`;
   }
 
   _setSpeed(n) {
@@ -742,7 +991,8 @@ class HrvCard extends HTMLElement {
     // chips
     const q = this.airflow();
     const chip = offline ? this.t("offline") : !running ? this.t("off") : speed === null ? this.t("on") : this.t("speed_n", speed);
-    this._set(el.chip.state.lastElementChild, running && q !== null ? `${chip} · ${fix(q, 0)} m³/h` : chip);
+    const chipTxt = running && q !== null ? `${chip} · ${fix(q, 0)} m³/h` : chip;
+    this._set(el.chip.state.lastElementChild, this.mode() === "auto" && !offline ? `${this.t("auto")} · ${chipTxt}` : chipTxt);
     el.chip.bypass.hidden = !bypass;
     const problems = [];
     if (offline) problems.push(this.t("offline"));
@@ -758,16 +1008,45 @@ class HrvCard extends HTMLElement {
 
     // controls
     if (cfg.controls !== false) {
-      const canSpeed = !!this._ids.fan_speed && !offline;
+      const auto = this.mode() === "auto";
+      const autoBypass = !!this.bool("auto_bypass");
+      const canSpeed = !!this._ids.fan_speed && !offline && !auto;
       for (const [n, b] of Object.entries(el.speed)) {
         b.classList.toggle("on", speed === Number(n));
         b.disabled = !canSpeed;
         b.hidden = !this._ids.fan_speed;
-        b.title = Number(n) === 0 ? this.t("off") : this.t("speed_n", n);
+        b.title = auto ? this.t("locked_auto") : Number(n) === 0 ? this.t("off") : this.t("speed_n", n);
       }
       el.bypassBtn.hidden = !hasBypass;
       el.bypassBtn.classList.toggle("on", bypass);
-      el.bypassBtn.disabled = this.text("bypass") === null;
+      el.bypassBtn.disabled = this.text("bypass") === null || autoBypass;
+      el.bypassBtn.title = autoBypass ? this.t("locked_bypass") : "";
+
+      // auto mode row, settings and the status line
+      const hasAuto = !!this._ids.mode;
+      el.auto.hidden = !hasAuto;
+      if (hasAuto) {
+        const m = this.mode();
+        for (const b of el.modes) {
+          const on = b.dataset.mode === m;
+          if (b.getAttribute("aria-checked") !== String(on)) b.setAttribute("aria-checked", String(on));
+          b.disabled = m === null;
+        }
+        el.abp.hidden = !this._ids.auto_bypass;
+        el.abp.setAttribute("aria-pressed", String(autoBypass));
+        el.abp.disabled = this.text("auto_bypass") === null;
+        if (el.gear) el.gear.setAttribute("aria-expanded", String(!!this._showSets));
+      }
+      if (el.sets) el.sets.hidden = !hasAuto || !this._showSets;
+      for (const k of SETTING_KEYS) {
+        const span = el.set[k];
+        if (!span) continue;
+        span.hidden = !this._ids[k];
+        if (this._ids[k]) this._set(span.querySelector(".n"), this._settingText(k));
+      }
+      const note = this._ids.status ? this.autoNote() : "";
+      el.note.hidden = !note;
+      this._set(el.note, note);
       el.ctl.hidden = !this._ids.fan_speed && !hasBypass;
       el.ctl.querySelector(".lbl").hidden = !this._ids.fan_speed;
     }

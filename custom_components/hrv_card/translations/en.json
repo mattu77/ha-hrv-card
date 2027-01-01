@@ -3,11 +3,84 @@
     "step": {
       "user": {
         "title": "HRV Card",
-        "description": "Adds the heat recovery ventilation card to your dashboards. The entities are chosen in the card's own configuration; there is nothing to configure here."
+        "description": "Adds the heat recovery ventilation card to your dashboards and the auto mode of the unit (ventilation runs, humidity sampling and drying, auto bypass for summer cooling). The unit's entities are found by their usual ESPHome names; they can be set in the options."
       }
     },
     "abort": {
       "single_instance_allowed": "Already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Auto mode",
+        "description": "Entities left empty are found by their ESPHome names (…_fan_speed, …_bypass, …_return_air_humidity, …_return_air_temperature). The auto bypass needs an outdoor temperature.",
+        "data": {
+          "fan_speed": "Fan speed",
+          "bypass": "Bypass",
+          "extract_humidity": "Extract air humidity",
+          "extract_temp": "Extract air temperature",
+          "outdoor_temp": "Outdoor temperature",
+          "indoor_temp": "Indoor temperature (optional)",
+          "vent_speed": "Ventilation speed",
+          "cool_speed": "Cooling speed (auto bypass)",
+          "sample_time": "Run time before a humidity reading",
+          "sample_gap": "Humidity sample after the fan has stood still for"
+        },
+        "data_description": {
+          "indoor_temp": "Without it the extract air temperature is used, read while the fan runs.",
+          "sample_time": "The extract sensor sits in the unit: it reads the house air only after the fan has run this long.",
+          "cool_speed": "In auto mode the fan runs at this speed while the bypass cools the house."
+        }
+      }
+    }
+  },
+  "entity": {
+    "select": {
+      "mode": {
+        "name": "Mode",
+        "state": {
+          "manual": "Manual",
+          "auto": "Auto"
+        }
+      }
+    },
+    "switch": {
+      "auto_bypass": {
+        "name": "Auto bypass"
+      }
+    },
+    "number": {
+      "vent_interval": {
+        "name": "Ventilation every"
+      },
+      "vent_duration": {
+        "name": "Ventilation run time"
+      },
+      "humidity_rise": {
+        "name": "Humidity rise for drying"
+      },
+      "bypass_indoor": {
+        "name": "Bypass above indoor temperature"
+      },
+      "bypass_outdoor": {
+        "name": "Bypass minimum outdoor temperature"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Auto status",
+        "state": {
+          "manual": "Manual",
+          "idle": "Waiting",
+          "ventilating": "Ventilating",
+          "sampling": "Humidity sample",
+          "drying": "Drying",
+          "cooling": "Cooling",
+          "offline": "Unit offline",
+          "no_unit": "No unit found"
+        }
+      }
     }
   }
 }

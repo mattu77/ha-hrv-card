@@ -3,11 +3,84 @@
     "step": {
       "user": {
         "title": "HRV Card",
-        "description": "Dodaje kartę rekuperacji do pulpitów. Encje wybiera się w konfiguracji samej karty; tutaj nie ma nic do ustawienia."
+        "description": "Dodaje kartę rekuperacji do pulpitów oraz tryb automatyczny centrali (wietrzenie cykliczne, próbkowanie wilgotności i osuszanie, auto bypass do chłodzenia latem). Encje centrali są wyszukiwane po typowych nazwach ESPHome; można je ustawić w opcjach."
       }
     },
     "abort": {
       "single_instance_allowed": "Już skonfigurowano."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Tryb automatyczny",
+        "description": "Puste pola są wyszukiwane po nazwach ESPHome (…_fan_speed, …_bypass, …_return_air_humidity, …_return_air_temperature). Auto bypass wymaga temperatury zewnętrznej.",
+        "data": {
+          "fan_speed": "Bieg wentylatora",
+          "bypass": "Bypass",
+          "extract_humidity": "Wilgotność wywiewu",
+          "extract_temp": "Temperatura wywiewu",
+          "outdoor_temp": "Temperatura zewnętrzna",
+          "indoor_temp": "Temperatura wewnątrz (opcjonalnie)",
+          "vent_speed": "Bieg wietrzenia",
+          "cool_speed": "Bieg chłodzenia (auto bypass)",
+          "sample_time": "Czas pracy przed odczytem wilgotności",
+          "sample_gap": "Próbka wilgotności po postoju wentylatora"
+        },
+        "data_description": {
+          "indoor_temp": "Bez niej używana jest temperatura wywiewu, odczytywana podczas pracy wentylatora.",
+          "sample_time": "Czujnik wywiewu jest w centrali: pokazuje powietrze z domu dopiero po takim czasie pracy.",
+          "cool_speed": "W trybie auto wentylator pracuje na tym biegu, gdy bypass chłodzi dom."
+        }
+      }
+    }
+  },
+  "entity": {
+    "select": {
+      "mode": {
+        "name": "Tryb",
+        "state": {
+          "manual": "Ręczny",
+          "auto": "Auto"
+        }
+      }
+    },
+    "switch": {
+      "auto_bypass": {
+        "name": "Auto bypass"
+      }
+    },
+    "number": {
+      "vent_interval": {
+        "name": "Wietrzenie co"
+      },
+      "vent_duration": {
+        "name": "Czas wietrzenia"
+      },
+      "humidity_rise": {
+        "name": "Wzrost wilgotności do osuszania"
+      },
+      "bypass_indoor": {
+        "name": "Bypass powyżej temp. wewnątrz"
+      },
+      "bypass_outdoor": {
+        "name": "Bypass – min. temp. na zewnątrz"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Stan automatyki",
+        "state": {
+          "manual": "Ręczny",
+          "idle": "Czeka",
+          "ventilating": "Wietrzenie",
+          "sampling": "Próbka wilgotności",
+          "drying": "Osuszanie",
+          "cooling": "Chłodzenie",
+          "offline": "Centrala niedostępna",
+          "no_unit": "Nie znaleziono centrali"
+        }
+      }
     }
   }
 }
