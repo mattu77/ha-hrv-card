@@ -7,6 +7,10 @@ it shows how the air moves:
   into the house;
 - extract air from the house goes through the exchanger and out.
 
+![HRV card in auto mode, drying after a shower, with the settings open](docs/card.png)
+
+*Rendered from made-up demo values.*
+
 Each node is coloured by its air temperature. When the outdoor, supply and
 extract temperatures are known, the exchanger shows its heat-recovery
 efficiency. Below the diagram are fan-speed and bypass buttons, and detail tiles
